@@ -22,6 +22,7 @@ import (
 	"github.com/matthisholleville/argocd-mcp/internal/config"
 	"github.com/matthisholleville/argocd-mcp/internal/gateway"
 	"github.com/matthisholleville/argocd-mcp/internal/httputil"
+	"github.com/matthisholleville/argocd-mcp/internal/iap"
 	"github.com/matthisholleville/argocd-mcp/internal/metrics"
 	"github.com/matthisholleville/argocd-mcp/internal/openapi"
 	"github.com/matthisholleville/argocd-mcp/internal/ratelimit"
@@ -64,11 +65,19 @@ func Run(cfg *config.Config, version string) error {
 		logger.Info("trusting custom CA bundle", slog.String("path", cfg.CABundlePath))
 	}
 
+	iapInjector, err := iap.New(ctx, cfg.IAPAudience)
+	if err != nil {
+		return fmt.Errorf("init IAP credentials: %w", err)
+	}
+	if iapInjector != nil {
+		logger.Info("Google IAP injection enabled")
+	}
+
 	const fetchSpecTimeout = 30 * time.Second
 	fetchCtx, fetchCancel := context.WithTimeout(ctx, fetchSpecTimeout)
 	defer fetchCancel()
 
-	endpoints, err := openapi.FetchAndParse(fetchCtx, cfg.SpecURL, cfg.ArgoCDToken, tlsConfig, logger)
+	endpoints, err := openapi.FetchAndParse(fetchCtx, cfg.SpecURL, cfg.ArgoCDToken, tlsConfig, iapInjector, logger)
 	if err != nil {
 		logger.Error("failed to load ArgoCD spec", slog.String("url", cfg.SpecURL), slog.String("error", err.Error()))
 		return fmt.Errorf("load ArgoCD spec: %w", err)
@@ -107,7 +116,7 @@ func Run(cfg *config.Config, version string) error {
 	}
 
 	// 3. Build the gateway.
-	gw := gateway.NewGateway(cfg.ArgoCDBaseURL, cfg.ArgoCDToken, tlsConfig, logger)
+	gw := gateway.NewGateway(cfg.ArgoCDBaseURL, cfg.ArgoCDToken, tlsConfig, iapInjector, logger)
 
 	// 4. Create MCP server.
 	mcpServer := server.NewMCPServer(
@@ -173,7 +182,7 @@ func Run(cfg *config.Config, version string) error {
 	// 5. Resolve the OAuth proxy before announcing readiness: oidc mode reaches
 	// out to ArgoCD and to the provider, and a server that logged "ready" and
 	// then died on discovery is a confusing way to report a misconfiguration.
-	proxy, err := resolveOAuthProxy(ctx, cfg, tlsConfig, logger)
+	proxy, err := resolveOAuthProxy(ctx, cfg, tlsConfig, iapInjector, logger)
 	if err != nil {
 		return err
 	}
@@ -324,7 +333,7 @@ type oauthProxy struct {
 // resolveOAuthProxy works out which provider to proxy to, reaching out to
 // ArgoCD and the provider in oidc mode. Called before the server reports ready
 // so a misconfiguration surfaces as a startup failure.
-func resolveOAuthProxy(ctx context.Context, cfg *config.Config, tlsConfig *tls.Config, logger *slog.Logger) (*oauthProxy, error) {
+func resolveOAuthProxy(ctx context.Context, cfg *config.Config, tlsConfig *tls.Config, iapInjector *iap.Injector, logger *slog.Logger) (*oauthProxy, error) {
 	switch cfg.AuthMode {
 	case "oauth":
 		dexBase := strings.TrimRight(cfg.ArgoCDBaseURL, "/") + "/api/dex"
@@ -342,6 +351,7 @@ func resolveOAuthProxy(ctx context.Context, cfg *config.Config, tlsConfig *tls.C
 				TokenEndpoint: dexBase + "/token",
 				ClientID:      cfg.DexClientID,
 				TLSConfig:     tlsConfig,
+				IAPInjector:   iapInjector,
 			},
 		}, nil
 
@@ -371,7 +381,9 @@ func resolveOAuthProxy(ctx context.Context, cfg *config.Config, tlsConfig *tls.C
 		issuer, clientID := cfg.OIDCIssuer, cfg.OIDCClientID
 		scopes := cfg.OIDCScopes
 		if issuer == "" {
-			settings, err := auth.DiscoverArgoCDOIDC(ctx, client, cfg.ArgoCDBaseURL)
+			argoClient := *client
+			argoClient.Transport = iapInjector.Wrap(client.Transport, cfg.ArgoCDBaseURL)
+			settings, err := auth.DiscoverArgoCDOIDC(ctx, &argoClient, cfg.ArgoCDBaseURL)
 			if err != nil {
 				return nil, fmt.Errorf("oidc setup: read OIDC settings from ArgoCD: %w", err)
 			}

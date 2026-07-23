@@ -26,7 +26,7 @@ func newTestGateway(t *testing.T) *Gateway {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	t.Cleanup(srv.Close)
-	return NewGateway(srv.URL, "test-token", nil, slog.Default())
+	return NewGateway(srv.URL, "test-token", nil, nil, slog.Default())
 }
 
 func buildCallToolRequest(t *testing.T, args map[string]any) mcp.CallToolRequest {

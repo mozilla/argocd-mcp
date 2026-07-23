@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/matthisholleville/argocd-mcp/internal/httputil"
+	"github.com/matthisholleville/argocd-mcp/internal/iap"
 )
 
 // TokenOptions configures the /token proxy.
@@ -34,6 +35,8 @@ type TokenOptions struct {
 	// TLSConfig is the TLS setup shared by every outbound client
 	// (ARGOCD_TLS_INSECURE, ARGOCD_CA_BUNDLE). Nil means system defaults.
 	TLSConfig *tls.Config
+	// IAPInjector authenticates to ArgoCD's bundled Dex.
+	IAPInjector *iap.Injector
 }
 
 // HandleToken serves POST /token.
@@ -42,6 +45,7 @@ type TokenOptions struct {
 // the id_token (not the access_token) as the Bearer token.
 func HandleToken(opts TokenOptions) http.HandlerFunc {
 	httpClient := httputil.NewClient(15*time.Second, opts.TLSConfig)
+	httpClient.Transport = opts.IAPInjector.Wrap(httpClient.Transport, opts.TokenEndpoint)
 
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {

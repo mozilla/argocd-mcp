@@ -14,6 +14,7 @@ import (
 
 	"github.com/matthisholleville/argocd-mcp/internal/auth"
 	"github.com/matthisholleville/argocd-mcp/internal/httputil"
+	"github.com/matthisholleville/argocd-mcp/internal/iap"
 )
 
 // Gateway proxies API requests to ArgoCD.
@@ -25,12 +26,14 @@ type Gateway struct {
 }
 
 // NewGateway creates a Gateway targeting the given ArgoCD instance.
-func NewGateway(baseURL, staticToken string, tlsConfig *tls.Config, logger *slog.Logger) *Gateway {
+func NewGateway(baseURL, staticToken string, tlsConfig *tls.Config, iapInjector *iap.Injector, logger *slog.Logger) *Gateway {
+	client := httputil.NewClient(30*time.Second, tlsConfig)
+	client.Transport = iapInjector.Wrap(client.Transport, baseURL)
 	return &Gateway{
 		baseURL: strings.TrimRight(baseURL, "/"),
 		token:   staticToken,
 		logger:  logger,
-		client:  httputil.NewClient(30*time.Second, tlsConfig),
+		client:  client,
 	}
 }
 

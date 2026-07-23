@@ -73,6 +73,8 @@ type Config struct {
 	OllamaURL string
 	// EmbeddingsModel is the Ollama embedding model name.
 	EmbeddingsModel string
+	// IAPAudience enables Google Cloud IAP credentials for requests to ArgoCD.
+	IAPAudience string
 	// TLSInsecure disables TLS certificate verification when connecting to ArgoCD.
 	// Defaults to false (secure). Set to true only when ArgoCD uses self-signed
 	// certificates that cannot be added to the trust store.
@@ -143,6 +145,7 @@ func Load() (*Config, error) {
 		EmbeddingsEnabled: embeddingsEnabled,
 		OllamaURL:         getEnvOrDefault("OLLAMA_URL", "http://localhost:11434/api"),
 		EmbeddingsModel:   getEnvOrDefault("EMBEDDINGS_MODEL", "nomic-embed-text"),
+		IAPAudience:       os.Getenv("IAP_AUDIENCE"),
 		TLSInsecure:       tlsInsecure,
 		CABundlePath:      os.Getenv("ARGOCD_CA_BUNDLE"),
 		DisableWrite:      disableWrite,

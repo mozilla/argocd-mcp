@@ -38,7 +38,7 @@ func TestResolveOAuthProxy_ForwardsTLSConfigToTokenExchange(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			proxy, err := resolveOAuthProxy(context.Background(), &tt.cfg, tlsConfig, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			proxy, err := resolveOAuthProxy(context.Background(), &tt.cfg, tlsConfig, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 			if err != nil {
 				t.Fatalf("resolveOAuthProxy: %v", err)
 			}

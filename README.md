@@ -274,6 +274,16 @@ Note that no `offline_access` is requested, so there is no refresh token and cli
 
 ---
 
+## Google Cloud IAP (optional)
+
+If ArgoCD sits behind [Google Cloud Identity-Aware Proxy](https://cloud.google.com/iap), set `IAP_AUDIENCE` to the audience expected by IAP. The MCP server obtains an ID token using [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials) and sends it in the `Proxy-Authorization` header. The `Authorization` header still carries the ArgoCD credential.
+
+The IAP credential applies to Swagger fetches, ArgoCD API calls, Dex token exchanges in OAuth mode, and requests to ArgoCD to discover its external OIDC configuration. Each HTTP client sends the credential only to the configured destination origin. Requests to the external OIDC provider use its own credentials.
+
+For Helm deployments, set `IAP_AUDIENCE` through `extraEnv` and provide Application Default Credentials to the pod. Leave `IAP_AUDIENCE` unset to disable IAP support.
+
+---
+
 ## Semantic Search (optional)
 
 Enable Ollama-powered vector search for better results on natural language queries:
@@ -521,6 +531,8 @@ sum(rate(mcp_tool_calls_total{status="error"}[5m])) / sum(rate(mcp_tool_calls_to
 | `MCP_ADDR` | No | `:8080` | HTTP listen address |
 | `ARGOCD_TLS_INSECURE` | No | `false` | Skip TLS certificate verification (set `true` for self-signed certs). Prefer `ARGOCD_CA_BUNDLE` |
 | `ARGOCD_CA_BUNDLE` | No | | Path to a PEM bundle of extra CAs to trust for ArgoCD and the OAuth provider (private PKI), on top of the system trust store. Invalid files fail at startup |
+| `IAP_AUDIENCE` | No | | Google Cloud IAP audience for an IAP-protected ArgoCD instance |
+| `GOOGLE_APPLICATION_CREDENTIALS` | No | | Path to a Google credentials file when using file-based Application Default Credentials |
 | `TOOL_MODE` | No | `search` | `search` (2 meta-tools) or `generated` (1 tool per endpoint) |
 | `DISABLE_WRITE` | No | `false` | Block all write operations (POST, PUT, PATCH, DELETE) |
 | `ALLOWED_RESOURCES` | No | | Comma-separated list of resource tags to expose (e.g. `ApplicationService,VersionService`) |
