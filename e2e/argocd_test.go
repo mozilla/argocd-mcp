@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/pem"
+	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
@@ -25,6 +26,35 @@ import (
 var protocolVersions = []string{
 	mcp.ProtocolVersion20251125,
 	mcp.ProtocolVersion20260728,
+}
+
+func TestOAuthProtectedResourceMetadata(t *testing.T) {
+	const publicURL = "https://mcp.example.com"
+	argo := fixtures.RunArgoCD(t)
+	endpoint := startHTTPServer(t, serverEnv(argo, "AUTH_MODE=oauth", "SERVER_BASE_URL="+publicURL))
+	base := strings.TrimSuffix(endpoint, "/mcp")
+	for _, path := range []string{"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"} {
+		t.Run(path, func(t *testing.T) {
+			resp, err := http.Get(base + path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("metadata: %s", resp.Status)
+			}
+			var meta struct {
+				Resource string   `json:"resource"`
+				Servers  []string `json:"authorization_servers"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&meta); err != nil {
+				t.Fatal(err)
+			}
+			if meta.Resource != publicURL+"/mcp" || !slices.Equal(meta.Servers, []string{publicURL}) {
+				t.Errorf("expected resource %s/mcp and authorization server %s, got %+v", publicURL, publicURL, meta)
+			}
+		})
+	}
 }
 
 func TestSearchMode(t *testing.T) {

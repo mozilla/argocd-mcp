@@ -40,7 +40,7 @@ func HandleAuthServerMetadata(serverBaseURL string) http.HandlerFunc {
 // HandleProtectedResourceMetadata serves GET /.well-known/oauth-protected-resource.
 func HandleProtectedResourceMetadata(serverBaseURL string) http.HandlerFunc {
 	meta := protectedResourceMetadata{
-		Resource:               serverBaseURL,
+		Resource:               serverBaseURL + "/mcp",
 		AuthorizationServers:   []string{serverBaseURL},
 		BearerMethodsSupported: []string{"header"},
 	}

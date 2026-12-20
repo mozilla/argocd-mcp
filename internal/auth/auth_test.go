@@ -317,8 +317,8 @@ func TestHandleProtectedResourceMetadata_ReturnsValidDocument(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&meta); err != nil {
 		t.Fatalf("decode error: %v", err)
 	}
-	if meta["resource"] != "http://localhost:8080" {
-		t.Errorf("expected resource=http://localhost:8080, got %v", meta["resource"])
+	if meta["resource"] != "http://localhost:8080/mcp" {
+		t.Errorf("expected resource=http://localhost:8080/mcp, got %v", meta["resource"])
 	}
 	servers, ok := meta["authorization_servers"].([]any)
 	if !ok || len(servers) == 0 || servers[0] != "http://localhost:8080" {
