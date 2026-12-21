@@ -7,7 +7,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/matthisholleville/argocd-mcp/internal/auth"
 )
 
 func silentLogger() *slog.Logger {
@@ -172,5 +175,52 @@ func TestExecute_ErrorWithNonJSONBody(t *testing.T) {
 	}
 	if bodyStr != "<html><body>502 Bad Gateway</body></html>" {
 		t.Errorf("expected HTML body preserved, got: %q", bodyStr)
+	}
+}
+
+func TestGatewayOAuthChallenge(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		oauth  bool
+		want   int
+	}{
+		{"rejected bearer", 401, true, 401},
+		{"forbidden", 403, true, 200},
+		{"static token", 401, false, 200},
+		{"success", 200, true, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gw := newGatewayWithHandler(t, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte("upstream detail"))
+			})
+			var handler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				result, err := gw.Execute(r.Context(), ExecuteParams{Method: "GET", Path: "/api/v1/applications"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write(result)
+			})
+			req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+			if tc.oauth {
+				handler = auth.NewPassthroughMiddleware("https://mcp.example.com", silentLogger())(handler)
+				req.Header.Set("Authorization", "Bearer rejected")
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("HTTP status %d, want %d", rec.Code, tc.want)
+			}
+			challenge := rec.Result().Header.Get("WWW-Authenticate")
+			if tc.want == 401 {
+				if !strings.Contains(challenge, `error="invalid_token"`) || !strings.Contains(challenge, `resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"`) || strings.Contains(rec.Body.String(), "upstream detail") {
+					t.Fatalf("unexpected challenge %q, body %s", challenge, rec.Body)
+				}
+			} else if challenge != "" || !strings.Contains(rec.Body.String(), "upstream detail") {
+				t.Fatalf("unexpected challenge %q, body %s", challenge, rec.Body)
+			}
+		})
 	}
 }

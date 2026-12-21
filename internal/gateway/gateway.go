@@ -97,6 +97,9 @@ func (g *Gateway) Execute(ctx context.Context, params ExecuteParams) (json.RawMe
 		return nil, fmt.Errorf("execute request: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		auth.RejectBearerToken(ctx)
+	}
 
 	const maxResponseSize = 10 << 20 // 10 MB
 	respBody, err := httputil.ReadBody(resp.Body, maxResponseSize)

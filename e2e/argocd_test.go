@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -18,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/mark3labs/mcp-go/client"
+	"github.com/mark3labs/mcp-go/client/transport"
 	"github.com/mark3labs/mcp-go/mcp"
 
 	"github.com/matthisholleville/argocd-mcp/e2e/fixtures"
@@ -293,4 +295,36 @@ func show(b *bool) string {
 		return "unset"
 	}
 	return strconv.FormatBool(*b)
+}
+
+func TestRejectedBearerChallenge(t *testing.T) {
+	argo := fixtures.RunArgoCD(t)
+	const publicURL = "https://mcp.example.com"
+	for _, mode := range []string{"search", "generated"} {
+		endpoint := startHTTPServer(t, serverEnv(argo, "AUTH_MODE=oauth", "SERVER_BASE_URL="+publicURL, "TOOL_MODE="+mode))
+		for _, version := range protocolVersions {
+			t.Run(mode+"/"+version, func(t *testing.T) {
+				tr, err := transport.NewStreamableHTTP(endpoint, transport.WithHTTPHeaders(map[string]string{"Authorization": "Bearer invalid-token"}))
+				if err != nil {
+					t.Fatal(err)
+				}
+				c := connect(t, tr, version)
+				var req mcp.CallToolRequest
+				req.Params.Name = "argocd_application_list"
+				req.Params.Arguments = map[string]any{}
+				if mode == "search" {
+					req.Params.Name = "execute_operation"
+					req.Params.Arguments = map[string]any{"method": "GET", "path": "/api/v1/applications"}
+				}
+				_, err = c.CallTool(t.Context(), req)
+				var challenge *transport.AuthorizationRequiredError
+				if !errors.As(err, &challenge) {
+					t.Fatalf("expected HTTP authentication challenge, got %v", err)
+				}
+				if challenge.ResourceMetadataURL != publicURL+"/.well-known/oauth-protected-resource" {
+					t.Errorf("unexpected metadata URL %q", challenge.ResourceMetadataURL)
+				}
+			})
+		}
+	}
 }

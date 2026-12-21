@@ -515,3 +515,19 @@ func TestHandleToken_HonorsTLSInsecure(t *testing.T) {
 		t.Fatalf("token exchange against self-signed Dex with TLSInsecure: status %d, body %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestRejectedBearerPreservesCommittedStream(t *testing.T) {
+	handler := NewPassthroughMiddleware("https://mcp.example.com", silentLogger())(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.(http.Flusher).Flush()
+		RejectBearerToken(r.Context())
+		_, _ = w.Write([]byte("data: done\n\n"))
+	}))
+	req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+	req.Header.Set("Authorization", "Bearer rejected")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if !rec.Flushed || rec.Code != http.StatusOK || rec.Body.String() != "data: done\n\n" {
+		t.Fatalf("stream interrupted: flushed=%t status=%d body=%q", rec.Flushed, rec.Code, rec.Body.String())
+	}
+}
