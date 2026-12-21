@@ -42,8 +42,10 @@ auth:
   # RBAC) or "oidc" (the external provider ArgoCD trusts through oidc.config,
   # per-user RBAC, for ArgoCD instances that run no Dex)
   mode: token
-  # -- Dex client ID (only used when mode=oauth)
+  # -- Dex client ID, or trusted audience when dexClients is set (mode=oauth)
   dexClientID: argo-cd-cli
+  # -- Exact redirect URI to public Dex client ID. When set, only listed callbacks are accepted.
+  dexClients: {}
   # -- Public URL of the MCP server (used when mode=oauth or mode=oidc)
   serverBaseURL: ""
   # -- External OIDC provider (only used when mode=oidc)

@@ -113,3 +113,15 @@ func TestExtraEnvVolumesAndMounts(t *testing.T) {
 		t.Errorf("extraVolumeMounts not rendered: %v", c.VolumeMounts)
 	}
 }
+
+func TestDexClients(t *testing.T) {
+	const clients = `{"https://client.example/callback":"editor"}`
+	args := []string{`auth.mode="oauth"`, `auth.serverBaseURL="https://mcp.example"`}
+	if _, ok := envValue(render(t, args...).Spec.Template.Spec.Containers[0], "DEX_CLIENTS"); ok {
+		t.Fatal("unexpected DEX_CLIENTS by default")
+	}
+	c := render(t, append(args, "auth.dexClients="+clients)...).Spec.Template.Spec.Containers[0]
+	if got, _ := envValue(c, "DEX_CLIENTS"); got != clients {
+		t.Errorf("DEX_CLIENTS=%q, want %s", got, clients)
+	}
+}

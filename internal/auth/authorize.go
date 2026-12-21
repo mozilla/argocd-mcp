@@ -12,8 +12,9 @@ const DexScopes = "openid profile email groups offline_access"
 type AuthorizeOptions struct {
 	// AuthorizationEndpoint is the provider's authorization endpoint.
 	AuthorizationEndpoint string
-	// ClientID replaces whatever client_id the MCP client sent.
-	ClientID string
+	// ClientID is the single client, or the trusted audience when routing Dex clients.
+	ClientID   string
+	DexClients DexClients
 	// Scopes replaces the client's scope. Providers disagree on what they
 	// accept, so this is configurable rather than hardcoded.
 	Scopes string
@@ -42,8 +43,17 @@ type AuthorizeOptions struct {
 func HandleAuthorize(opts AuthorizeOptions) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		q.Set("client_id", opts.ClientID)
-		q.Set("scope", opts.Scopes)
+		clientID, scopes := opts.ClientID, opts.Scopes
+		if len(opts.DexClients) > 0 {
+			if !opts.DexClients.matches(q) {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+				return
+			}
+			clientID = q.Get("client_id")
+			scopes = dexAudienceScope(scopes, clientID, opts.ClientID)
+		}
+		q.Set("client_id", clientID)
+		q.Set("scope", scopes)
 		if opts.RequestedIDTokenClaims != "" {
 			q.Set("claims", opts.RequestedIDTokenClaims)
 		}

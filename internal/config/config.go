@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -31,6 +32,8 @@ type Config struct {
 	// DexClientID is the Dex static client ID. Must be registered in ArgoCD's
 	// dex.config with the correct redirect_uris. Defaults to "argo-cd-cli".
 	DexClientID string
+	// DexClients maps exact MCP redirect URIs to public Dex client IDs.
+	DexClients map[string]string
 	// OIDCIssuer is the issuer URL of the provider, used for endpoint
 	// discovery. Empty means: read it from ArgoCD's own oidc.config.
 	OIDCIssuer string
@@ -168,6 +171,14 @@ func Load() (*Config, error) {
 	if cfg.Transport != "stdio" && cfg.Transport != "http" {
 		errs = append(errs, fmt.Sprintf("MCP_TRANSPORT must be 'stdio' or 'http', got %q", cfg.Transport))
 	}
+	if raw, ok := os.LookupEnv("DEX_CLIENTS"); ok && cfg.AuthMode == "oauth" {
+		clients, err := parseDexClients(raw)
+		if err != nil {
+			errs = append(errs, "DEX_CLIENTS: "+err.Error())
+		} else {
+			cfg.DexClients = clients
+		}
+	}
 	if cfg.AuthMode == "oauth" && cfg.Transport != "http" {
 		errs = append(errs, "AUTH_MODE=oauth requires MCP_TRANSPORT=http")
 	}
@@ -224,6 +235,35 @@ func Load() (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+func parseDexClients(raw string) (map[string]string, error) {
+	dec := json.NewDecoder(strings.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') || !json.Valid([]byte(raw)) || !dec.More() {
+		return nil, fmt.Errorf("expected a nonempty JSON object mapping redirect URIs to client IDs")
+	}
+	clients := make(map[string]string)
+	// Decoding straight into a map silently overwrites duplicate callbacks.
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		uri := key.(string)
+		u, err := url.Parse(uri)
+		if err != nil || u.Hostname() == "" || u.User != nil || strings.Contains(uri, "#") || (u.Scheme != "https" && u.Scheme != "http") {
+			return nil, fmt.Errorf("invalid redirect URI %q", uri)
+		}
+		if _, ok := clients[uri]; ok {
+			return nil, fmt.Errorf("duplicate redirect URI %q", uri)
+		}
+		var id string
+		if err := dec.Decode(&id); err != nil || id == "" || strings.ContainsAny(id, " \t\r\n") {
+			return nil, fmt.Errorf("invalid client ID for %q", uri)
+		}
+		clients[uri] = id
+	}
+	return clients, nil
 }
 
 func appendIfErr(errs []string, err error) []string {

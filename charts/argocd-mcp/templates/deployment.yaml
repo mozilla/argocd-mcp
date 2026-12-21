@@ -84,6 +84,10 @@ spec:
             {{- if eq .Values.auth.mode "oauth" }}
             - name: DEX_CLIENT_ID
               value: {{ .Values.auth.dexClientID | quote }}
+            {{- with .Values.auth.dexClients }}
+            - name: DEX_CLIENTS
+              value: {{ . | mustToJson | quote }}
+            {{- end }}
             - name: SERVER_BASE_URL
               value: {{ required "auth.serverBaseURL is required when auth.mode=oauth" .Values.auth.serverBaseURL | quote }}
             {{- end }}

@@ -328,3 +328,75 @@ func TestRejectedBearerChallenge(t *testing.T) {
 		}
 	}
 }
+
+func TestDexClientSelection(t *testing.T) {
+	const clients = `{"https://app.example/cb":"app","http://localhost:9382/cb":"cli"}`
+	dex := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/swagger.json":
+			http.ServeFile(w, r, "../internal/openapi/testdata/argocd-swagger.json")
+		case "/api/dex/auth":
+			if !strings.Contains(r.FormValue("scope"), "audience:server:client_id:argo-cd-cli") {
+				t.Errorf("missing audience in %q", r.FormValue("scope"))
+			}
+		case "/api/dex/token":
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+		if r.URL.Path != "/swagger.json" {
+			w.Header().Set("X-Dex-Client", r.FormValue("client_id"))
+			json.NewEncoder(w).Encode(map[string]string{"id_token": r.FormValue("client_id")})
+		}
+	}))
+	defer dex.Close()
+	endpoint := startHTTPServer(t, []string{"ARGOCD_BASE_URL=" + dex.URL, "AUTH_MODE=oauth", "DEX_CLIENTS=" + clients})
+	base := strings.TrimSuffix(endpoint, "/mcp")
+	for callback, id := range map[string]string{"https://app.example/cb": "app", "http://localhost:9382/cb": "cli"} {
+		t.Run(id, func(t *testing.T) {
+			resp, err := http.Post(base+"/register", "application/json", strings.NewReader(`{"redirect_uris":["`+callback+`"]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			var reg struct {
+				ClientID string `json:"client_id"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&reg); err != nil {
+				t.Fatal(err)
+			}
+			if reg.ClientID != id {
+				t.Fatalf("registered %q, want %q", reg.ClientID, id)
+			}
+			params := url.Values{"client_id": {reg.ClientID}, "redirect_uri": {callback}}
+			authorization, err := http.Get(base + "/authorize?" + params.Encode())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer authorization.Body.Close()
+			if authorization.Header.Get("X-Dex-Client") != id {
+				t.Fatalf("wrong authorization client: %s", authorization.Status)
+			}
+			for _, grant := range []string{"authorization_code", "refresh_token"} {
+				params.Set("grant_type", grant)
+				if grant == "refresh_token" {
+					params.Del("redirect_uri")
+					params.Del("code")
+					params.Set("refresh_token", "refresh")
+				} else {
+					params.Set("code", "code")
+				}
+				token, err := http.PostForm(base+"/token", params)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer token.Body.Close()
+				var result struct {
+					AccessToken string `json:"access_token"`
+				}
+				if err := json.NewDecoder(token.Body).Decode(&result); err != nil || result.AccessToken != id {
+					t.Fatalf("%s: got %q, want %q, err=%v", grant, result.AccessToken, id, err)
+				}
+			}
+		})
+	}
+}

@@ -169,7 +169,7 @@ Add the public URL as a remote MCP server in **Settings > Connectors** (e.g. `ht
 
 <br/>
 
-The `argo-cd-cli` Dex client needs the callback URLs for your MCP clients registered as redirect URIs. Add a `staticClients` override in your ArgoCD `dex.config`:
+By default, the `argo-cd-cli` Dex client needs the callback URLs for your MCP clients registered as redirect URIs. Add a `staticClients` override in your ArgoCD `dex.config`:
 
 ```yaml
 staticClients:
@@ -203,6 +203,32 @@ ArgoCD auto-registers `argo-cd-cli` at startup and prepends it to the client lis
 - Each user only sees the applications and resources they have access to
 
 </details>
+
+#### Separate Dex clients for independent logins
+
+Dex can [replace an earlier refresh token](https://github.com/dexidp/dex/blob/v2.45.1/server/handlers.go#L1089-L1105) when the same user signs in through the same connector and client ID. To isolate applications, register each as a public Dex client with its own callback and add their IDs to `trustedPeers` on the existing `argo-cd-cli` client in `dex.config`.
+
+Configure the MCP Helm chart with the matching redirect URIs and IDs.
+
+```yaml
+auth:
+  mode: oauth
+  serverBaseURL: https://mcp.example.com
+  dexClientID: argo-cd-cli
+  dexClients:
+    "http://localhost:9382/callback": editor
+    "https://app.example.com/oauth/callback": desktop
+```
+
+For a standalone deployment, set the same map as JSON.
+
+```sh
+export DEX_CLIENTS='{"http://localhost:9382/callback":"editor","https://app.example.com/oauth/callback":"desktop"}'
+```
+
+The proxy selects a client at registration by exact redirect URI, including the port and path. All submitted URIs must map to one ID. Authorization and code exchange must use that ID and a matching URI. Refresh requests use the registered ID without needing a callback. Dex verifies that the refresh token belongs to that client.
+
+The proxy requests the [Dex audience scope](https://dexidp.io/docs/configuration/custom-scopes-claims-clients/) for `DEX_CLIENT_ID` so ArgoCD can accept tokens issued to the other clients. Configure Dex first, then enable the map and re-register existing MCP connections. Unlisted callbacks and client IDs are rejected. Omit the map to retain single-client behavior.
 
 ---
 
@@ -516,7 +542,8 @@ sum(rate(mcp_tool_calls_total{status="error"}[5m])) / sum(rate(mcp_tool_calls_to
 | `ARGOCD_BASE_URL` | Yes | | ArgoCD server URL |
 | `ARGOCD_TOKEN` | When `AUTH_MODE=token` | | ArgoCD API token |
 | `AUTH_MODE` | No | `token` | `token` (static), `oauth` (ArgoCD's Dex) or `oidc` (external provider, no Dex) |
-| `DEX_CLIENT_ID` | When `AUTH_MODE=oauth` | `argo-cd-cli` | Dex client ID |
+| `DEX_CLIENT_ID` | When `AUTH_MODE=oauth` | `argo-cd-cli` | Dex client ID, or trusted audience when `DEX_CLIENTS` is configured |
+| `DEX_CLIENTS` | No | unset | JSON object mapping exact redirect URIs to public Dex client IDs in `oauth` mode |
 | `SERVER_BASE_URL` | When `AUTH_MODE=oauth`, or `oidc` with `OIDC_PROXY_CALLBACK` | `http://localhost:8080` in `oauth` mode, none in `oidc` | Public URL of this server. In `oidc` proxy-callback mode it is the redirect URI registered at the provider, so it has no default and startup fails without it |
 | `OIDC_ISSUER` | No | read from ArgoCD | Provider issuer URL. Set together with `OIDC_CLIENT_ID` |
 | `OIDC_CLIENT_ID` | No | read from ArgoCD | Client ID. Must be an audience ArgoCD accepts |

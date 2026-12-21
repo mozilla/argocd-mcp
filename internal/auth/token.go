@@ -16,8 +16,9 @@ import (
 type TokenOptions struct {
 	// TokenEndpoint is the provider's token endpoint.
 	TokenEndpoint string
-	// ClientID replaces whatever client_id the MCP client sent.
-	ClientID string
+	// ClientID is the single client, or the trusted audience when routing Dex clients.
+	ClientID   string
+	DexClients DexClients
 	// ClientSecret authenticates the exchange when the provider treats this as
 	// a confidential client. Empty for public clients such as Dex's
 	// argo-cd-cli, which rely on PKCE alone. The secret stays server-side: MCP
@@ -60,7 +61,15 @@ func HandleToken(opts TokenOptions) http.HandlerFunc {
 		for k, vals := range r.Form {
 			form[k] = vals
 		}
-		form.Set("client_id", opts.ClientID)
+		if len(opts.DexClients) == 0 {
+			form.Set("client_id", opts.ClientID)
+		} else if !opts.DexClients.validGrant(form) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+			return
+		} else if form.Get("grant_type") == "refresh_token" && form.Get("scope") != "" {
+			// Dex inherits the original scopes only when the refresh omits scope.
+			form.Set("scope", dexAudienceScope(form.Get("scope"), form.Get("client_id"), opts.ClientID))
+		}
 		if opts.ClientSecret != "" {
 			form.Set("client_secret", opts.ClientSecret)
 		}

@@ -19,13 +19,25 @@ type registerRequest struct {
 }
 
 // HandleRegister serves POST /register.
-// Returns the configured Dex client_id and echoes back the client's
-// redirect_uris so the MCP client knows its registration was accepted.
-func HandleRegister(clientID string, logger *slog.Logger) http.HandlerFunc {
+func HandleRegister(opts AuthorizeOptions, logger *slog.Logger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req registerRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil &&
-			!errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		clientID := opts.ClientID
+		dec := json.NewDecoder(r.Body)
+		err := dec.Decode(&req)
+		if len(opts.DexClients) > 0 {
+			if err != nil || dec.Decode(new(any)) != io.EOF || len(req.RedirectURIs) == 0 {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_client_metadata"})
+				return
+			}
+			clientID = opts.DexClients[req.RedirectURIs[0]]
+			for _, uri := range req.RedirectURIs {
+				if clientID == "" || opts.DexClients[uri] != clientID {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_redirect_uri"})
+					return
+				}
+			}
+		} else if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 			logger.Debug("register: could not decode request body", slog.String("error", err.Error()))
 		}
 

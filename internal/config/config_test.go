@@ -330,3 +330,15 @@ func TestLoad_CABundle(t *testing.T) {
 		t.Errorf("expected ARGOCD_CA_BUNDLE to be loaded, got %q", cfg.CABundlePath)
 	}
 }
+
+func TestInvalidDexClients(t *testing.T) {
+	setEnvs(t, minimalEnv())
+	t.Setenv("AUTH_MODE", "oauth")
+	t.Setenv("MCP_TRANSPORT", "http")
+	for _, raw := range []string{"not-json", "null", "{}", `{"relative":"client"}`, `{"https://example.com/cb":""}`, `{"https://example.com/cb":"two words"}`, `{"https://example.com/cb":"one","https://example.com/cb":"two"}`} {
+		t.Setenv("DEX_CLIENTS", raw)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "DEX_CLIENTS") {
+			t.Errorf("DEX_CLIENTS=%s: expected config error, got %v", raw, err)
+		}
+	}
+}

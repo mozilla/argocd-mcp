@@ -345,11 +345,13 @@ func resolveOAuthProxy(ctx context.Context, cfg *config.Config, tlsConfig *tls.C
 			authorize: auth.AuthorizeOptions{
 				AuthorizationEndpoint: dexBase + "/auth",
 				ClientID:              cfg.DexClientID,
+				DexClients:            cfg.DexClients,
 				Scopes:                auth.DexScopes,
 			},
 			token: auth.TokenOptions{
 				TokenEndpoint: dexBase + "/token",
 				ClientID:      cfg.DexClientID,
+				DexClients:    cfg.DexClients,
 				TLSConfig:     tlsConfig,
 				IAPInjector:   iapInjector,
 			},
@@ -452,7 +454,7 @@ func mountOAuthProxy(
 	mux.HandleFunc("GET /.well-known/oauth-authorization-server", auth.HandleAuthServerMetadata(cfg.ServerBaseURL))
 	mux.HandleFunc("GET /.well-known/oauth-protected-resource", auth.HandleProtectedResourceMetadata(cfg.ServerBaseURL))
 	mux.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", auth.HandleProtectedResourceMetadata(cfg.ServerBaseURL))
-	mux.HandleFunc("POST /register", auth.HandleRegister(authorize.ClientID, logger))
+	mux.HandleFunc("POST /register", auth.HandleRegister(authorize, logger))
 	mux.HandleFunc("GET /authorize", auth.HandleAuthorize(authorize))
 	mux.HandleFunc("POST /token", auth.HandleToken(token))
 	if proxy.stateCodec != nil {
