@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.12.0](https://github.com/mozilla/argocd-mcp/compare/v1.11.0...v1.12.0) (2026-12-21)
+
+
+### Features
+
+* **iap:** Add Google IAP integration ([25ce4b3](https://github.com/mozilla/argocd-mcp/commit/25ce4b3656aac76137a7bbc8039163f03dc7d0da))
+* **oauth:** select Dex client IDs dynamically by redirect URI ([9550389](https://github.com/mozilla/argocd-mcp/commit/955038955fa5b40963f2c3215556312e8c0e0ae9))
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/mark3labs/mcp-go to v1.6.0 ([#33](https://github.com/mozilla/argocd-mcp/issues/33)) ([6255c7f](https://github.com/mozilla/argocd-mcp/commit/6255c7fc9e33196d17bf4a2548c317d193344915))
+* **deps:** update module github.com/mark3labs/mcp-go to v1.7.0 ([#38](https://github.com/mozilla/argocd-mcp/issues/38)) ([9e753b2](https://github.com/mozilla/argocd-mcp/commit/9e753b21b8b530d1ac21f20ee29a0105fb228b4d))
+* **deps:** update module github.com/mark3labs/mcp-go to v1.8.0 ([#39](https://github.com/mozilla/argocd-mcp/issues/39)) ([9f896a8](https://github.com/mozilla/argocd-mcp/commit/9f896a83fa5c325edc98bbe2c1463181663c3ce7))
+* **deps:** update module github.com/mark3labs/mcp-go to v1.9.0 ([#44](https://github.com/mozilla/argocd-mcp/issues/44)) ([aeb3022](https://github.com/mozilla/argocd-mcp/commit/aeb30226e0d14d9735cb209a90ad966d82118d5f))
+* listen before startup so the liveness probe passes while the vector index builds ([#37](https://github.com/mozilla/argocd-mcp/issues/37)) ([5ca60dc](https://github.com/mozilla/argocd-mcp/commit/5ca60dc06dda012fc4a038261441e0d8f99a5f25))
+* **oauth:** Resource URL matches MCP endpoint ([61bf90e](https://github.com/mozilla/argocd-mcp/commit/61bf90ef44c675b0fddf8df67da89d0103725e62))
+* **oauth:** Return 401 Unauthorized when bearer token is invalid ([92cffa8](https://github.com/mozilla/argocd-mcp/commit/92cffa845805b886053700a59b53299a2dd2f490))
+
+
+### Miscellaneous
+
+* **deps:** update golang:1.27-alpine docker digest to 116c17d ([#43](https://github.com/mozilla/argocd-mcp/issues/43)) ([1aa4090](https://github.com/mozilla/argocd-mcp/commit/1aa4090a4f1726427c0fe6e795e1808068ec6619))
+* **deps:** update golang:1.27-alpine docker digest to cf2fc05 ([#40](https://github.com/mozilla/argocd-mcp/issues/40)) ([50e1886](https://github.com/mozilla/argocd-mcp/commit/50e1886c12e3738fa4e2a87fea3de38d97da6945))
+* **deps:** update ollama chart to 1.96.0 (Ollama 0.40.17) and test that image in e2e ([#36](https://github.com/mozilla/argocd-mcp/issues/36)) ([6dc4122](https://github.com/mozilla/argocd-mcp/commit/6dc4122948076ec4b534a56f2c57edb85869d7e0))
+
 ## [1.11.0](https://github.com/matthisholleville/argocd-mcp/compare/v1.10.0...v1.11.0) (2026-11-19)
 
 
